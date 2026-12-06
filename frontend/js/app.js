@@ -207,6 +207,7 @@ async function fetchBackgroundContext() {
     openai: 'GPT-5.6 Luna (OpenAI web_search)',
     sakana: 'Sakana Namazu (web_search)',
     gemini: 'Gemini 2.5 Flash-Lite (Google Search)',
+    qwen: 'Qwen4 35B-A3B (Responses web_search)',
   };
   const searchModelName = searchModelLabels[model.provider] || searchModelLabels.gemini;
 
@@ -215,6 +216,14 @@ async function fetchBackgroundContext() {
 
   try {
     const bg = await searchWeb(state.apiKey, state.articleTitle, state.articleText);
+
+    // Web検索非対応モデル（Qwen4 35B-A3B）は背景情報なしで続行
+    if (!bg) {
+      state.backgroundContext = null;
+      bgContainer.innerHTML = '<div class="bg-loading">ℹ️ このモデルはWeb検索（背景調査）に対応していないため、背景情報なしで続行します。</div>';
+      return;
+    }
+
     state.backgroundContext = bg;
 
     // 結果表示

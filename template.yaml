@@ -116,7 +116,7 @@ Resources:
             Path: /fetch-article
             Method: POST
 
-  # ===== Lambda: LLM プロキシ（Sakana Namazu CORS回避用。Function URL で API Gateway の 29秒制限を回避） =====
+  # ===== Lambda: LLM プロキシ（Sakana Namazu / Qwen Cloud の CORS回避用。Function URL で API Gateway の 29秒制限を回避） =====
   LlmProxyFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -129,6 +129,8 @@ Resources:
         Variables:
           RATE_LIMIT_TABLE: !Ref RateLimitTable
           RATE_LIMIT_PER_HOUR: '1000'
+          # Qwen Cloud（OpenAI 互換）。APIキーとリージョンは一致必須（不一致は 401）
+          QWEN_API_BASE: 'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1'
       Policies:
         - DynamoDBCrudPolicy:
             TableName: !Ref RateLimitTable
@@ -190,7 +192,7 @@ Outputs:
     Description: API Gateway Endpoint
     Value: !Sub 'https://${CommentApi}.execute-api.${AWS::Region}.amazonaws.com/prod/'
   LlmProxyUrl:
-    Description: LLM Proxy Function URL (Sakana Namazu CORS bypass)
+    Description: LLM Proxy Function URL (Sakana Namazu / Qwen Cloud CORS bypass)
     Value: !GetAtt LlmProxyFunctionUrl.FunctionUrl
   CloudFrontUrl:
     Description: CloudFront URL

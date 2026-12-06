@@ -21,6 +21,14 @@ const MODELS = {
     pricing: { input: 0.20, output: 1.20 }, // 2026-07-30より80%OFF
     supportsWebSearch: true, // Responses API ビルトイン web_search ツール
   },
+  'qwen4-35b-a3b': {
+    id: 'qwen4-35b-a3b',
+    provider: 'qwen',
+    name: 'Qwen4 35B-A3B',
+    pricing: { input: 0.06, output: 0.36 }, // $0.06/$0.36 per 1M tokens
+    // web_search ツールは Responses API のみ対応（Chat Completions の enable_search は不可）
+    supportsWebSearch: true,
+  },
   'sakana-namazu': {
     id: 'sakana-namazu',
     provider: 'sakana',
@@ -172,10 +180,10 @@ async function callOpenAI(apiKey, systemPrompt, userPrompt, options = {}) {
   };
 }
 
-// ===== Sakana Namazu（Lambda プロキシ経由。Sakana API がブラウザ CORS 非対応のため） =====
+// ===== Sakana Namazu / Qwen4（Lambda プロキシ経由。各APIがブラウザ CORS 非対応のため） =====
 
-// Sakana API プロキシ呼び出しの共通ヘルパー
-async function callSakanaProxy(apiKey, endpoint, payload) {
+// LLM API プロキシ呼び出しの共通ヘルパー
+async function callLLMProxy(apiKey, endpoint, payload, providerLabel = 'Sakana') {
   const proxyBody = {
     apiKey,
     endpoint,
@@ -197,7 +205,7 @@ async function callSakanaProxy(apiKey, endpoint, payload) {
     } catch {
       errMsg = errText;
     }
-    throw new Error(`Sakana API エラー: ${errMsg}`);
+    throw new Error(`${providerLabel} API エラー: ${errMsg}`);
   }
 
   // Function URL は Lambda の戻り値 { statusCode, body } の body を
@@ -282,8 +290,106 @@ async function callSakana(apiKey, systemPrompt, userPrompt, options = {}) {
     payload.tools = [{ type: 'web_search' }];
   }
 
-  const data = await callSakanaProxy(apiKey, '/v1/responses', payload);
+  const data = await callLLMProxy(apiKey, '/v1/responses', payload);
   return extractSakanaResponse(data);
+}
+
+// ===== Qwen4 35B-A3B（OpenAI 互換 /chat/completions をプロキシ経由で呼ぶ） =====
+// 注意点（モデル固有）:
+// - enable_thinking は既定で有効。無効化しないと推論トークンを消費して遅く・高くつき、
+//   出力上限に達すると content が空になる
+// - max_tokens は指定しない（出力が途中で切れるとパース不能になる）
+async function callQwen(apiKey, systemPrompt, userPrompt, options = {}) {
+  const { temperature } = options;
+
+  const messages = [];
+  if (systemPrompt) {
+    messages.push({ role: 'system', content: systemPrompt });
+  }
+  messages.push({ role: 'user', content: userPrompt });
+
+  const payload = {
+    model: 'qwen4-35b-a3b',
+    messages,
+    enable_thinking: false,
+  };
+
+  if (temperature !== undefined) {
+    payload.temperature = temperature;
+  }
+
+  const data = await callLLMProxy(apiKey, '/chat/completions', payload, 'Qwen');
+
+  const text = data.choices?.[0]?.message?.content || '';
+  if (!text) {
+    const finishReason = data.choices?.[0]?.finish_reason || 'unknown';
+    throw new Error(`Qwen API が空の応答を返しました（finish_reason=${finishReason}）`);
+  }
+
+  const usage = data.usage || {};
+  return {
+    text,
+    inputTokens: usage.prompt_tokens || 0,
+    outputTokens: usage.completion_tokens || 0,
+    sources: [],
+  };
+}
+
+// ===== Qwen4 35B-A3B（Responses API。web_search ツールが使えるのは Responses / Anthropic のみ） =====
+// Chat Completions の enable_search はこのモデル非対応で、検索ソースも返らない
+async function callQwenResponses(apiKey, systemPrompt, userPrompt, options = {}) {
+  const { useWebSearch = false } = options;
+
+  const input = [];
+  if (systemPrompt) {
+    input.push({ role: 'system', content: systemPrompt });
+  }
+  input.push({ role: 'user', content: userPrompt });
+
+  const payload = {
+    model: 'qwen4-35b-a3b',
+    input,
+    enable_thinking: false,
+  };
+
+  if (useWebSearch) {
+    payload.tools = [{ type: 'web_search' }];
+  }
+
+  const data = await callLLMProxy(apiKey, '/responses', payload, 'Qwen');
+
+  // Responses API: output_text、無ければ output[] の message.content[].output_text
+  let text = typeof data.output_text === 'string' ? data.output_text : '';
+  if (!text) {
+    for (const item of (data.output || [])) {
+      if (item.type !== 'message' || !Array.isArray(item.content)) continue;
+      for (const part of item.content) {
+        if (part.type === 'output_text' && part.text) {
+          text = part.text;
+        }
+      }
+    }
+  }
+  if (!text) {
+    throw new Error('Qwen API が空の応答を返しました（Responses API）');
+  }
+
+  // 検索ソース: output[] の web_search_call.action.sources
+  const sources = [];
+  for (const item of (data.output || [])) {
+    if (item.type !== 'web_search_call') continue;
+    for (const s of (item.action?.sources || [])) {
+      if (s?.url) sources.push({ url: s.url, title: s.title || '' });
+    }
+  }
+
+  const usage = data.usage || {};
+  return {
+    text,
+    inputTokens: usage.input_tokens || 0,
+    outputTokens: usage.output_tokens || 0,
+    sources,
+  };
 }
 
 // ===== 統合LLM呼び出し（モデル選択に応じて切り替え） =====
@@ -295,6 +401,8 @@ async function callLLM(apiKey, systemPrompt, userPrompt, options = {}) {
     return callOpenAI(apiKey, systemPrompt, userPrompt, options);
   } else if (model.provider === 'sakana') {
     return callSakana(apiKey, systemPrompt, userPrompt, options);
+  } else if (model.provider === 'qwen') {
+    return callQwen(apiKey, systemPrompt, userPrompt, options);
   }
   throw new Error(`未対応のプロバイダー: ${model.provider}`);
 }
@@ -438,7 +546,7 @@ ${articleText.substring(0, 3000)}
     max_output_tokens: Math.max(2048 + 8192, 4096), // reasoning の出力上限消費に備えた余裕
   };
 
-  const data = await callSakanaProxy(apiKey, '/v1/responses', payload);
+  const data = await callLLMProxy(apiKey, '/v1/responses', payload);
   const { text, sources, inputTokens, outputTokens } = extractSakanaResponse(data, { _allowReasoningFallback: true });
 
   // JSONパース（コードフェンス ```json ... ``` 除去対応）
@@ -468,9 +576,68 @@ ${articleText.substring(0, 3000)}
   };
 }
 
+// Qwen4 35B-A3B Responses API の web_search による背景検索（Lambdaプロキシ経由）
+async function searchQwenWeb(apiKey, articleTitle, articleText) {
+  const systemPrompt = `あなたは調査アシスタントです。与えられた記事について、Web検索を使って最新の関連情報や背景を調査してください。`;
+
+  const userPrompt = `以下のニュース記事について、Web検索で関連情報を調査し、以下の項目を日本語でまとめてください。
+
+## 記事タイトル
+${articleTitle || '（不明）'}
+
+## 記事本文（先頭部分）
+${articleText.substring(0, 3000)}
+
+## 出力形式（厳守）
+以下のJSON形式のみを返してください。
+
+{
+  "background": "この記事のトピックに関する背景情報・時系列（100〜200文字）",
+  "relatedFacts": ["関連する重要な事実1", "関連する重要な事実2", "関連する重要な事実3"],
+  "publicOpinion": "このトピックに関する世論の主な分かれ目・論点（100〜200文字）",
+  "recentDevelopments": "直近の関連ニュース・展開（100〜200文字）"
+}`;
+
+  const { text, sources, inputTokens, outputTokens } = await callQwenResponses(
+    apiKey, systemPrompt, userPrompt, { useWebSearch: true }
+  );
+
+  // JSONパース（コードフェンス ```json ... ``` 除去対応）
+  let result;
+  try {
+    const cleanText = text.replace(/^```(?:json)?\s*\n?/i, '').replace(/\n?```\s*$/i, '');
+    const jsonMatch = cleanText.match(/\{[\s\S]*\}/);
+    result = JSON.parse(jsonMatch ? jsonMatch[0] : cleanText);
+  } catch (e) {
+    console.warn('[searchQwenWeb] JSON parse failed, text preview:', text.substring(0, 200));
+    result = {
+      background: text.substring(0, 300),
+      relatedFacts: [],
+      publicOpinion: '',
+      recentDevelopments: '',
+    };
+  }
+
+  return {
+    background: result.background || '',
+    relatedFacts: result.relatedFacts || [],
+    publicOpinion: result.publicOpinion || '',
+    recentDevelopments: result.recentDevelopments || '',
+    sources,
+    searchEntryPoint: '',
+    tokens: { input: inputTokens, output: outputTokens },
+  };
+}
+
 // 統合Web検索（モデルに応じて切り替え）
 async function searchWeb(apiKey, articleTitle, articleText) {
   const model = MODELS[SELECTED_MODEL_ID];
+
+  // Qwen4 35B-A3B: Responses API の web_search ツールを使う
+  if (model.provider === 'qwen') {
+    return searchQwenWeb(apiKey, articleTitle, articleText);
+  }
+
   if (model.supportsWebSearch) {
     if (model.provider === 'sakana') {
       return searchSakanaWeb(apiKey, articleTitle, articleText);

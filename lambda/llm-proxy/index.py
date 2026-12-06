@@ -1,9 +1,9 @@
 """
-Sakana Namazu API プロキシ Lambda
-- Sakana API がブラウザからの CORS をサポートしていないため、サーバーサイドで中継
+LLM API プロキシ Lambda（Sakana Namazu / Qwen Cloud）
+- 各 API がブラウザからの CORS をサポートしていないため、サーバーサイドで中継
 - APIキーはこのLambdaを通過するが、保存・ログ出力は一切しない
 - エンドポイントホワイトリスト + IP ベースレート制限あり
-- Sakana 側の 429（レート制限）は待機してリトライする
+- 上流の 429（レート制限）は待機してリトライする
 """
 import json
 import os
@@ -13,15 +13,27 @@ import boto3
 import requests
 
 SAKANA_API_BASE = 'https://api.sakana.ai'
-REQUEST_TIMEOUT = 180  # Sakana Namazu の Web検索は複数回の reasoning + search で時間がかかる
+# Qwen Cloud（OpenAI 互換）。APIキーとリージョンは一致必須（不一致は 401）。
+# 東京など他リージョンのキーを使う場合は QWEN_API_BASE で上書きする
+QWEN_API_BASE = os.environ.get(
+    'QWEN_API_BASE',
+    'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1',
+).rstrip('/')
+REQUEST_TIMEOUT = 180  # Sakana の Web検索 / Qwen の生成は数十秒かかる
 
 # リトライ設定
 MAX_ATTEMPTS = 3
 TRANSIENT_RETRY_DELAY = 2   # 502/503 時の待機秒数
 MAX_RETRY_WAIT = 30         # 429 時に待ってよい上限秒数
 
-# 許可するエンドポイント（ホワイトリスト）
-ALLOWED_ENDPOINTS = {'/v1/responses'}
+# 許可するエンドポイント（ホワイトリスト）と中継先
+# Qwen の web_search ツールは Responses API のみ対応のため `/responses` も許可する
+PROVIDERS = {
+    '/v1/responses': {'label': 'Sakana', 'base_url': SAKANA_API_BASE},
+    '/chat/completions': {'label': 'Qwen', 'base_url': QWEN_API_BASE},
+    '/responses': {'label': 'Qwen', 'base_url': QWEN_API_BASE},
+}
+ALLOWED_ENDPOINTS = set(PROVIDERS)
 
 # DynamoDB（レート制限用）
 dynamodb = boto3.resource('dynamodb')
@@ -87,8 +99,10 @@ def lambda_handler(event, context):
     endpoint = body.get('endpoint', '/v1/responses')
 
     # エンドポイントのホワイトリストチェック
-    if endpoint not in ALLOWED_ENDPOINTS:
+    provider = PROVIDERS.get(endpoint)
+    if provider is None:
         return _response(403, {'error': f'Endpoint not allowed: {endpoint}'})
+    label = provider['label']
 
     # クライアントIPを取得してレート制限チェック
     client_ip = (
@@ -105,8 +119,8 @@ def lambda_handler(event, context):
         })
     payload = body.get('payload', {})
 
-    # Sakana API を呼び出し（429 は待機してリトライ、502/503 は短い待機でリトライ）
-    url = f'{SAKANA_API_BASE}{endpoint}'
+    # 上流 API を呼び出し（429 は待機してリトライ、502/503 は短い待機でリトライ）
+    url = f"{provider['base_url']}{endpoint}"
     headers = {
         'Content-Type': 'application/json',
         'Authorization': f'Bearer {api_key}',
@@ -122,13 +136,13 @@ def lambda_handler(event, context):
                 timeout=REQUEST_TIMEOUT,
             )
 
-            # 429: Sakana 側のレート制限。待機してリトライする
+            # 429: 上流のレート制限。待機してリトライする
             if resp.status_code == 429 and attempt < MAX_ATTEMPTS - 1:
                 wait = _retry_after_seconds(resp.headers.get('Retry-After'))
                 if wait is None:
                     wait = TRANSIENT_RETRY_DELAY * (attempt + 1)
                 if wait <= MAX_RETRY_WAIT:
-                    print(f'[llm-proxy] Sakana rate limited (429). retry in {wait}s')
+                    print(f'[llm-proxy] {label} rate limited (429). retry in {wait}s')
                     time.sleep(wait)
                     continue
 
@@ -137,48 +151,52 @@ def lambda_handler(event, context):
                 time.sleep(TRANSIENT_RETRY_DELAY)
                 continue
 
-            # Sakana がエラーレスポンスを返した場合、内容とヒントを返す
+            # 上流がエラーレスポンスを返した場合、内容とヒントを返す
             if not resp.ok:
                 try:
-                    sakana_error = resp.json()
+                    upstream_error = resp.json()
                 except Exception:
-                    sakana_error = {'raw': resp.text[:1000]}
+                    upstream_error = {'raw': resp.text[:1000]}
 
                 # APIキーは含まれないため、原因究明用にステータスと本文のみ記録する
-                print(f'[llm-proxy] Sakana error {resp.status_code}: '
-                      f'{json.dumps(sakana_error, ensure_ascii=False)[:500]}')
+                print(f'[llm-proxy] {label} error {resp.status_code}: '
+                      f'{json.dumps(upstream_error, ensure_ascii=False)[:500]}')
 
-                message = 'Sakana API がエラーを返しました。時間をおいて再試行してください。'
+                message = f'{label} API がエラーを返しました。時間をおいて再試行してください。'
                 if resp.status_code == 429:
-                    message = ('Sakana API のレート制限に達しました。時間をおいて再試行するか、'
+                    message = (f'{label} API のレート制限に達しました。時間をおいて再試行するか、'
                                'ペルソナ人数を減らしてお試しください。')
                 elif resp.status_code in (401, 403):
-                    message = 'Sakana API の認証に失敗しました。APIキーをご確認ください。'
+                    message = f'{label} API の認証に失敗しました。APIキーをご確認ください。'
+                elif resp.status_code == 400 and label == 'Qwen':
+                    message = ('Qwen API がリクエストを拒否しました。APIキーのリージョンと'
+                               'モデルIDをご確認ください。')
 
                 return {
                     'statusCode': resp.status_code,
                     'headers': {'Content-Type': 'application/json'},
                     'body': json.dumps({
-                        'error': f'Sakana API error ({resp.status_code})',
+                        'error': f'{label} API error ({resp.status_code})',
                         'message': message,
-                        'sakana_response': sakana_error,
+                        'upstream_response': upstream_error,
                     }, ensure_ascii=False),
                 }
 
             # 正常レスポンス: 巨大な暗号化コンテンツを除去（ブラウザ転送量削減）
-            sakana_response = resp.json()
-            _strip_encrypted_content(sakana_response)
+            upstream_response = resp.json()
+            if endpoint == '/v1/responses':
+                _strip_encrypted_content(upstream_response)
             return {
                 'statusCode': resp.status_code,
                 'headers': {'Content-Type': 'application/json'},
-                'body': json.dumps(sakana_response, ensure_ascii=False),
+                'body': json.dumps(upstream_response, ensure_ascii=False),
             }
         except requests.exceptions.Timeout:
-            last_error = _response(504, {'error': 'Sakana API request timed out'})
+            last_error = _response(504, {'error': f'{label} API request timed out'})
         except requests.exceptions.RequestException as e:
-            last_error = _response(502, {'error': f'Sakana API connection error: {str(e)}'})
+            last_error = _response(502, {'error': f'{label} API connection error: {str(e)}'})
         except json.JSONDecodeError as e:
-            last_error = _response(502, {'error': f'Sakana API returned invalid JSON: {str(e)}'})
+            last_error = _response(502, {'error': f'{label} API returned invalid JSON: {str(e)}'})
 
     return last_error
 

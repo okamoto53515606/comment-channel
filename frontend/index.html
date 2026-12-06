@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>comment-channel — AI多様性コメントジェネレーター</title>
-  <link rel="stylesheet" href="css/style.css?v=20261114">
+  <link rel="stylesheet" href="css/style.css?v=20261206">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
 </head>
 <body>
@@ -55,14 +55,14 @@
         <div class="model-badge">選択可能</div>
       </div>
 
-      <div class="model-card disabled" data-model="claude-haiku-4-5">
-        <div class="model-name">Claude Haiku 4.5</div>
-        <div class="model-id">claude-haiku-4-5</div>
+      <div class="model-card" data-model="qwen4-35b-a3b">
+        <div class="model-name">Qwen4 35B-A3B</div>
+        <div class="model-id">qwen4-35b-a3b</div>
         <div class="model-pricing">
-          <span>入力 $1.00 / 1M tokens</span>
-          <span>出力 $5.00 / 1M tokens</span>
+          <span>入力 $0.06 / 1M tokens</span>
+          <span>出力 $0.36 / 1M tokens</span>
         </div>
-        <div class="model-badge">準備中</div>
+        <div class="model-badge">🆕 低コスト + Web検索内蔵</div>
       </div>
 
       <div class="model-card" data-model="gpt-5.6-luna">
@@ -89,13 +89,13 @@
     <div class="form-group">
       <label for="api-key">
         🔑 APIキー
-        <span class="security-notice">🛡 Gemini/GPT: ブラウザ内のみ使用。Sakana: CORS回避のためプロキシを通過（保存なし）</span>
+        <span class="security-notice">🛡 Gemini/GPT: ブラウザ内のみ使用。Sakana/Qwen: CORS回避のためプロキシを通過（保存なし）</span>
       </label>
       <input type="password" id="api-key" placeholder="AI の APIキーを入力してください">
       <p class="hint security-info">
         ⚠️ APIキーはお使いのブラウザのメモリ内にのみ保持されます。<br>
         Gemini / GPT-5.6-luna はブラウザから直接APIを呼び出すため、サーバーに一切送信されません。<br>
-        Sakana Namazu のみ、APIがブラウザCORS非対応のため、当サービスの中継サーバーを経由します（APIキーの保存・ログ出力は一切行いません）。<br>
+        Sakana Namazu / Qwen4 35B-A3B は、APIがブラウザCORS非対応のため、当サービスの中継サーバーを経由します（APIキーの保存・ログ出力は一切行いません）。<br>
         AIモデルの利用にはAPIキーに紐づく費用が発生します。
       </p>
     </div>
@@ -179,7 +179,7 @@
     <div class="disclaimer">
       <ul>
         <li>🔞 アダルト・犯罪関連の記事は禁止です</li>
-        <li>🛡 <strong>Gemini/GPT: APIキーはサーバーに一切送信されません</strong>（ブラウザ内でのみ使用）。Sakana: CORS回避のため中継サーバーを経由（保存なし）</li>
+        <li>🛡 <strong>Gemini/GPT: APIキーはサーバーに一切送信されません</strong>（ブラウザ内でのみ使用）。Sakana/Qwen: CORS回避のため中継サーバーを経由（保存なし）</li>
         <li>💰 APIキーを通じてAIモデル利用料金が発生します（推定費用: <strong id="cost-estimate">計算中...</strong>）</li>
         <li>🔒 生成結果はブラウザ内でのみ表示され、サーバーには保存されません</li>
         <li>🤖 すべてのコメントはAIによって生成されたものです</li>
@@ -221,12 +221,12 @@
   <p class="notice">すべてのコメントはAIによって生成されています。</p>
 </footer>
 
-<script src="js/config.js?v=20261114"></script>
-<script src="js/utils.js?v=20261114"></script>
-<script src="personas/country-data.js?v=20261114"></script>
-<script src="js/llm.js?v=20261114"></script>
-<script src="js/personas.js?v=20261114"></script>
-<script src="js/comments.js?v=20261114"></script>
-<script src="js/app.js?v=20261114"></script>
+<script src="js/config.js?v=20261206"></script>
+<script src="js/utils.js?v=20261206"></script>
+<script src="personas/country-data.js?v=20261206"></script>
+<script src="js/llm.js?v=20261206"></script>
+<script src="js/personas.js?v=20261206"></script>
+<script src="js/comments.js?v=20261206"></script>
+<script src="js/app.js?v=20261206"></script>
 </body>
 </html>

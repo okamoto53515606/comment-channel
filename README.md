@@ -27,16 +27,16 @@
 ```
 [ブラウザ (SPA)]
   ├── 記事URL入力 → API Gateway → Lambda (記事プロキシ) → 記事取得
-  ├── APIキー入力（Gemini/GPT: ブラウザ内のみ。Sakana: Lambda Function URL 経由で中継、保存なし）
-  ├── ペルソナ生成（Gemini / GPT-5.6-luna / Sakana Namazu @ ブラウザ）
-  ├── コメント生成（Gemini / GPT-5.6-luna / Sakana Namazu @ ブラウザ、逐次処理＋ライブ表示）
+  ├── APIキー入力（Gemini/GPT: ブラウザ内のみ。Sakana/Qwen: Lambda Function URL 経由で中継、保存なし）
+  ├── ペルソナ生成（Gemini / GPT-5.6-luna / Sakana Namazu / Qwen4 35B-A3B @ ブラウザ）
+  ├── コメント生成（Gemini / GPT-5.6-luna / Sakana Namazu / Qwen4 35B-A3B @ ブラウザ、逐次処理＋ライブ表示）
   └── 結果表示 → 📋 HTMLコピー / 💾 HTMLダウンロード
 
 [AWS サーバーレス]
   ├── S3 + CloudFront: フロントエンド静的ホスティング
   ├── API Gateway: REST API (fetch-article のみ)
   ├── Lambda: article-proxy（記事URL取得、CORS回避）
-  ├── Lambda: llm-proxy（Sakana Namazu API 中継。Sakana API がブラウザ CORS 非対応のため Function URL で公開）
+  ├── Lambda: llm-proxy（Sakana Namazu / Qwen Cloud の中継。各 API がブラウザ CORS 非対応のため Function URL で公開）
   └── DynamoDB: レート制限
 ```
 
@@ -91,16 +91,28 @@ Web検索を実行し、以下を自動取得する：
 - reasoning トークンが出力上限を大量消費するため、内部で `max_output_tokens` を自動増強（+8192）
 - マークダウンコードフェンスで JSON を返すため、フロントエンドで除去処理あり
 
+### Qwen4 35B-A3B 選択時: Responses API web_search（Lambda プロキシ経由）
+
+| モデル | 費用 | 備考 |
+|---|---|---|
+| Qwen4 35B-A3B (qwen4-35b-a3b) | 入力 $0.06 / 出力 $0.36 / 1M tokens | コメント生成と同じモデル |
+| web_search ツール | Singapore は $10.00 / 1,000回（他リージョンは $0.573411 / 1,000回） | 検索1回あたり約 $0.01。`web_search` は agent 戦略と同額 |
+
+- `qwen4-35b-a3b` の `web_search` は **Responses API（`/compatible-mode/v1/responses`）のみ**対応。
+  Chat Completions の `enable_search` はこのモデル非対応で、検索ソースも返らない
+- 参照URLは `output[]` の `web_search_call.action.sources` から取得
+- Qwen Cloud がブラウザ CORS 非対応のため、Lambda Function URL で中継（`/chat/completions` と `/responses`）
+
 ---
 
 ## 🔒 セキュリティ
 
 | 対策 | 内容 |
 |---|---|
-| **APIキー非送信** | Gemini/GPT: ブラウザのメモリ内のみ、サーバーに一切送信しない。Sakana: CORS回避のため Lambda Function URL を経由するが、保存・ログ出力は一切なし |
+| **APIキー非送信** | Gemini/GPT: ブラウザのメモリ内のみ、サーバーに一切送信しない。Sakana/Qwen: CORS回避のため Lambda Function URL を経由するが、保存・ログ出力は一切なし |
 | **データ非保存** | 生成結果はすべてブラウザ内で完結、サーバー保存なし |
 | **レート制限** | 記事取得API: 同一IP 50回/時間。LLMプロキシ（Sakana中継）: 同一IP 500回/時間。DynamoDBでIPベース制限 |
-| **エンドポイント制限** | LLMプロキシ（Sakana中継）は `/v1/responses` のみ許可。汎用プロキシ化を防止 |
+| **エンドポイント制限** | LLMプロキシは `/v1/responses`（Sakana）、`/chat/completions`・`/responses`（Qwen）のみ許可。汎用プロキシ化を防止 |
 | **ドメインブロック** | アダルト・犯罪関連ドメインをブロック |
 | **CORS制御** | API Gateway および LLMプロキシ Function URL で `comment-channel.okamomedia.tokyo` のみ許可 |
 | **CloudFront OAC** | S3への直接アクセス禁止、CloudFront経由のみ |
@@ -203,7 +215,7 @@ aws s3 sync frontend/ s3://comment-channel-pages-<ACCOUNT_ID>/ \
 |---|---|---|
 | Gemini 3.1 Flash-Lite | ペルソナ生成・コメント生成（本体） | ✅ 利用可能 |
 | Gemini 2.5 Flash-Lite | Google検索グラウンディング（背景情報） | ✅ 利用可能 |
-| Claude Haiku 4.5 | （将来対応） | 🔜 準備中 |
+| Qwen4 35B-A3B | ペルソナ生成・コメント生成・Web検索（Responses API `web_search`）。CORS回避のためLambda中継（2026-12-06 対応） | ✅ 利用可能 |
 | GPT-5.6 Luna | ペルソナ生成・コメント生成・Web検索（2026-08-04 対応） | ✅ 利用可能 |
 | Sakana Namazu | ペルソナ生成・コメント生成・Web検索。CORS回避のためLambda中継（2026-08-06 対応） | ✅ 利用可能 |
 
@@ -214,7 +226,7 @@ aws s3 sync frontend/ s3://comment-channel-pages-<ACCOUNT_ID>/ \
 - すべてのコメント・返信はAIが生成したものです
 - アダルト・犯罪関連のURLはブロックされます
 - Gemini/GPT: APIキーはブラウザ内でのみ使用され、サーバーには一切送信されません
-- Sakana Namazu: APIキーはCORS回避のため中継サーバーを経由しますが、保存・ログ出力は一切ありません
+- Sakana Namazu / Qwen4 35B-A3B: APIキーはCORS回避のため中継サーバーを経由しますが、保存・ログ出力は一切ありません
 - 生成結果はブラウザ内でのみ表示され、サーバーには保存されません
 - コメントの正確性・品質は保証されません
 
