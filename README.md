@@ -161,21 +161,33 @@ comment-channel/
 
 ```bash
 cd comment-channel
+scripts/deploy.sh
+```
 
-# SAMビルド＆デプロイ
+`scripts/deploy.sh` は次の処理をまとめて実行します。
+
+1. `sam build` / `sam deploy`（パラメータは template の既定値を使用）
+2. CloudFormation 出力（API / LLM Proxy / CloudFront / S3）から `frontend/js/config.js` を生成
+3. `aws s3 sync` でフロントエンドをアップロード（**`--delete` は使いません**。バケット内の生成物を消さないため）
+4. CloudFront のキャッシュを無効化（`/*`）
+
+シークレットを固定したい場合は `CC_SIGNING_SECRET=<hex> scripts/deploy.sh` のように渡します。
+未指定なら毎回新しい値が生成され、`config.js` に埋め込まれます（`config.js` は `.gitignore` 対象）。
+
+手動で実行する場合:
+
+```bash
 sam build --region ap-northeast-1
 sam deploy \
     --stack-name comment-channel \
     --region ap-northeast-1 \
-    --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:..." \
-    --resolve-s3
+    --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM \
+    --resolve-s3 --no-fail-on-empty-changeset
 
-# フロントエンドアップロード（--delete なし。生成データはLambdaで管理されないため不要）
 aws s3 sync frontend/ s3://comment-channel-pages-<ACCOUNT_ID>/ \
   --region ap-northeast-1 \
   --cache-control "public, max-age=3600" \
-  --exclude "pages/*" --exclude "202*/*"
+  --exclude "*.map" --exclude "js/config.js"
 ```
 
 ---
