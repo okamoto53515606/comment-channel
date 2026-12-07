@@ -549,7 +549,7 @@ aws cloudformation update-stack \
 # Wait a moment for the update
 echo "Secret saved for config.js generation"
 
-Ran terminal command:  CC_SIGNING_SECRET="57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08"
+Ran terminal command:  CC_SIGNING_SECRET="<REDACTED>"
 
 cd /home/workspace/comment-channel && sam deploy \
     --stack-name comment-channel \
@@ -562,7 +562,7 @@ cd /home/workspace/comment-channel && sam deploy \
 スタック更新完了。フロントエンドをS3にアップロードします。
 
 Ran terminal command:  CC_API_BASE="https://20xjlfmncc.execute-api.ap-northeast-1.amazonaws.com/prod"
-CC_SIGNING_SECRET="57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08"
+CC_SIGNING_SECRET="<REDACTED>"
 CC_CLOUDFRONT="https://dlvipcrsl87ht.cloudfront.net"
 S3_BUCKET="comment-channel-pages-210387976006"
 
@@ -605,7 +605,7 @@ Ran terminal command:  cd /home/workspace/comment-channel && sam build --region 
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08" \
+    --parameter-overrides "SigningSecret=<REDACTED>" \
     --resolve-s3 \
     --no-fail-on-empty-changeset 2>&1 | tail -15
 
@@ -773,14 +773,14 @@ Ran terminal command:  cd /home/workspace/comment-channel && sam build --region 
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08 CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
+    --parameter-overrides "SigningSecret=<REDACTED> CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
     --resolve-s3 \
     --no-fail-on-empty-changeset 2>&1 | tail -20
 
 デプロイ成功！ フロントエンドのconfig.jsも新しいドメインに更新します。
 
 Ran terminal command:  CC_API_BASE="https://20xjlfmncc.execute-api.ap-northeast-1.amazonaws.com/prod"
-CC_SIGNING_SECRET="57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08"
+CC_SIGNING_SECRET="<REDACTED>"
 CC_CLOUDFRONT="https://comment-channel.okamomedia.tokyo"
 S3_BUCKET="comment-channel-pages-210387976006"
 
@@ -1171,7 +1171,7 @@ sam deploy \
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08 CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
+    --parameter-overrides "SigningSecret=<REDACTED> CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
     --resolve-s3 \
     --no-fail-on-empty-changeset 2>&1 | tail -15
 
@@ -1233,7 +1233,7 @@ sam deploy \
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08 CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
+    --parameter-overrides "SigningSecret=<REDACTED> CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
     --resolve-s3 \
     --no-fail-on-empty-changeset 2>&1 | tail -5
 
@@ -1604,7 +1604,7 @@ sam deploy \
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08 CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
+    --parameter-overrides "SigningSecret=<REDACTED> CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
     --resolve-s3 --no-fail-on-empty-changeset 2>&1 | tail -5
 
 # フロントエンド
@@ -1658,7 +1658,7 @@ sam deploy \
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08 CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
+    --parameter-overrides "SigningSecret=<REDACTED> CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
     --resolve-s3 --no-fail-on-empty-changeset 2>&1 | tail -5
 
 # 確認
@@ -1757,7 +1757,7 @@ sam deploy \
     --stack-name comment-channel \
     --region ap-northeast-1 \
     --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-    --parameter-overrides "SigningSecret=57e25a69aa120024e5c2e1befde65a20f8b3da4df00deda360d498029399bc08 CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
+    --parameter-overrides "SigningSecret=<REDACTED> CloudFrontDomain=comment-channel.okamomedia.tokyo AcmCertificateArn=arn:aws:acm:us-east-1:210387976006:certificate/2d79f601-1fc5-4eee-bdcd-3a2af57a1d99" \
     --resolve-s3 --no-fail-on-empty-changeset 2>&1 | tail -5
 
 Completed: *SAMテンプレート更新＋デプロイ* (3/3)
